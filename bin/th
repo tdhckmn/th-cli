@@ -1,0 +1,124 @@
+#!/usr/bin/env bash
+# th — personal dev CLI (React Native / Android / iOS)
+set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT_DIR="$(dirname "$SCRIPT_DIR")"
+LIB_DIR="$ROOT_DIR/lib"
+
+# Config (override via env)
+TH_AVD="${TH_AVD:-Pixel_3a_API_34_extension_level_7_arm64-v8a}"
+TH_IOS_APP_ID="${TH_IOS_APP_ID:-com.nerdwallet.dev.app}"
+
+print_usage() {
+  cat <<'EOF'
+th — personal dev CLI (React Native / Android / iOS)
+
+Usage: th [--help] <subcommand> [args]
+
+Clean
+  clean-dirs [--old] [--lotr|--harry|--cinderella] [--hard] [--quiet]
+  clean-derived       Remove Xcode DerivedData
+  clean-metro         Clear Metro/React Native caches
+  clean-watchman      Reset Watchman
+  clean-gradle-daemon Stop Gradle daemon (run from repo with android/gradlew)
+
+Android
+  android-reverse     adb reverse tcp:8081 tcp:8081 (Metro)
+  android-menu       Open dev menu (keyevent 82)
+  android-emu        Start Android emulator (TH_AVD)
+  android-devices    List ADB devices
+
+iOS
+  ios-uninstall      Uninstall app from booted simulator (TH_IOS_APP_ID)
+  ios-simulators     List iOS simulators
+
+Fix
+  fix-secure-input   Find and optionally kill process holding Secure Input (e.g. Logitech)
+  fix-git-config     Set git user.name and user.email (Tom Hickman)
+
+Open
+  open-idea          Open IntelliJ IDEA
+
+Env: TH_AVD, TH_IOS_APP_ID
+EOF
+}
+
+SUB="${1:-}"
+shift 2>/dev/null || true
+
+case "$SUB" in
+  --help|-h|help|"")
+    print_usage
+    exit 0
+    ;;
+  clean-dirs)
+    # shellcheck source=../lib/clean-dirs.sh
+    source "$LIB_DIR/clean-dirs.sh"
+    clean_dirs_main "$@"
+    ;;
+  clean-derived)
+    rm -rf ~/Library/Developer/Xcode/DerivedData
+    echo "Done. DerivedData removed."
+    ;;
+  clean-metro)
+    rm -rf ~/.rncache 2>/dev/null || true
+    rm -rf "${TMPDIR:-/tmp}"/react-* "${TMPDIR:-/tmp}"/metro-* "${TMPDIR:-/tmp}"/haste-* 2>/dev/null || true
+    echo "Metro/RN caches cleared."
+    ;;
+  clean-watchman)
+    watchman watch-del-all 2>/dev/null || true
+    watchman shutdown-server 2>/dev/null || true
+    rm -rf /usr/local/var/run/watchman/*-state 2>/dev/null || true
+    echo "Watchman reset."
+    ;;
+  clean-gradle-daemon)
+    if [ -f "android/gradlew" ]; then
+      ./android/gradlew --stop
+      echo "Gradle daemon stopped."
+    else
+      echo "Not in a project with android/gradlew. Run from repo root."
+      exit 1
+    fi
+    ;;
+  android-reverse)
+    adb reverse tcp:8081 tcp:8081
+    echo "adb reverse tcp:8081 tcp:8081 done."
+    ;;
+  android-menu)
+    adb shell input keyevent 82
+    ;;
+  android-emu)
+    emulator -avd "$TH_AVD" "$@"
+    ;;
+  android-devices)
+    adb devices
+    ;;
+  ios-uninstall)
+    xcrun simctl uninstall booted "$TH_IOS_APP_ID"
+    echo "Uninstalled $TH_IOS_APP_ID from booted simulator."
+    ;;
+  ios-simulators)
+    xcrun simctl list devices
+    ;;
+  fix-secure-input)
+    # shellcheck source=../lib/fix-secure-input.sh
+    source "$LIB_DIR/fix-secure-input.sh"
+    fix_secure_input_main
+    ;;
+  fix-git-config)
+    git config --global user.name "Tom Hickman"
+    git config --global user.email "thickman@nerdwallet.com"
+    git config user.name "Tom Hickman"
+    git config user.email "thickman@nerdwallet.com"
+    echo "Git config set: Tom Hickman <thickman@nerdwallet.com>"
+    ;;
+  open-idea)
+    open -a "IntelliJ IDEA" "$@"
+    ;;
+  *)
+    echo "Unknown subcommand: $SUB" >&2
+    print_usage
+    exit 1
+    ;;
+esac
